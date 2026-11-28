@@ -1,70 +1,86 @@
-var usrLng = navigator.languages[0];
-const allLng = ['en-US', 'ru-RU'];
+const feedContainer = document.getElementById('projects-feed');
+const filterButtons = document.querySelectorAll('.filter-btn');
 
-$(document).ready(function() {
-	$('.head_burg,.head_link').click(function() {
-		$('.head_burg,.head_menu').toggleClass('active');
-	});
+// Настройка задержек появления и подсветки под курсором для всех карточек
+function initCardsEffects() {
+  const visibleCards = [...document.querySelectorAll('.project-card:not(.hidden)')];
 
-	$('#lang-select').change(function() {
-		usrLng= $(this).val();
-		lngTxtRange(usrLng);
-	});
-
-	setTimeout(popupTimeShow, 10000);
-});
-
-
-
-function lngTxtRange(lang) {
-	for (let key in lngArr) {
-		let el = document.getElementById("lng-"+key);
-		if (el) {
-			if (allLng.includes(usrLng)) { el.innerHTML = lngArr[key][lang]; }
-			else { el.innerHTML = lngArr[key]["en-US"]; }
-		}
-	}
+  visibleCards.forEach((card, index) => {
+    card.style.setProperty('--delay', `${index * 80}ms`);
+    card.style.animation = 'none';
+    card.offsetHeight; // принудительный reflow
+    card.style.animation = '';
+  });
 }
 
-if (allLng.includes(usrLng)) { $('#lang-select').val(usrLng); }
-else { $('#lang-select').val("en-US"); }
-lngTxtRange(usrLng);
+// Эффект мягкого свечения за курсором на карточках
+feedContainer.addEventListener('mousemove', (e) => {
+  const card = e.target.closest('.project-card');
+  if (!card) return;
 
+  const rect = card.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
 
-
-const popupList = {
-	"en-US":['Simplicity is the highest degree of sophistication', 'Remove the unnecessary, leave the important', 'Minimalism is the path to harmony', 'There is beauty in simplicity', 'Minimalism is preserving what is valuable and rejecting what is distracting', 'Simplicity is a lifestyle', 'Less clutter - more freedom'],
-	"ru-RU":['Простота — высшая степень утончённости', 'Убирай лишнее, оставляй важное', 'Минимализм — путь к гармонии', 'В простоте – красота', 'Минимализм — это сохранение ценного и отказ от отвлекающего', 'Простота — стиль жизни', 'Меньше хлама — больше свободы']
-}
-
-let curPopInx = 0;
-
-function popupTimeShow() {
-	try { $('#popup_text').text(popupList[usrLng][curPopInx]); }
-	catch { $('#popup_text').text(popupList["en-US"][curPopInx]); }
-	$('#popup').css('opacity', '100%');
-	setTimeout(() => {
-		$('#popup').css('opacity', '0%');
-	}, 3000);
-
-	try { curPopInx = (curPopInx + 1) % popupList[usrLng].length; }
-	catch { curPopInx = (curPopInx + 1) % popupList["en-US"].length; }
-	setTimeout(popupTimeShow, 15000);
-}
-
-
-
-const observer = new IntersectionObserver((entries) => {
-	entries.forEach(entry => {
-		if (entry.isIntersecting){
-			entry.target.classList.add('animate');
-			observer.unobserve(entry.target);
-		}
-	});
-}, {
-	threshold: 0.1
+  card.style.setProperty('--mouse-x', `${x}px`);
+  card.style.setProperty('--mouse-y', `${y}px`);
 });
 
-document.querySelectorAll('.blk, .about p, #lng-about, #lng-project').forEach(el => {
-	observer.observe(el);
+// Загрузка файлов projects/project-1.html, project-2.html и т.д.
+async function loadProjects() {
+  const fragments = [];
+  let index = 1;
+
+  while (true) {
+    const file = `projects/project-${index}.html`;
+    try {
+      const response = await fetch(file);
+      if (!response.ok) break;
+      fragments.push(await response.text());
+      index++;
+    } catch (error) {
+      console.error(`Ошибка при загрузке ${file}:`, error);
+      break;
+    }
+  }
+
+  if (fragments.length === 0) {
+    feedContainer.innerHTML = `
+      <div class="project-card">
+        <h3>Проектов пока нет</h3>
+        <p>Добавьте файлы вида <code>projects/project-1.html</code> в папку <code>projects/</code>.</p>
+      </div>
+    `;
+    initCardsEffects();
+    return;
+  }
+
+  // Инвертируем порядок проектов в ленте
+  fragments.reverse();
+
+  feedContainer.innerHTML = fragments.join('\n');
+  initCardsEffects();
+}
+
+// Фильтрация ленты по категориям
+filterButtons.forEach(btn => {
+  btn.addEventListener('click', () => {
+    filterButtons.forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+
+    const filter = btn.dataset.filter;
+    const cards = document.querySelectorAll('.project-card');
+
+    cards.forEach(card => {
+      if (filter === 'all' || card.dataset.category === filter) {
+        card.classList.remove('hidden');
+      } else {
+        card.classList.add('hidden');
+      }
+    });
+
+    initCardsEffects();
+  });
 });
+
+loadProjects();
